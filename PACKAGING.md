@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Package Name | `comfyui-segment-anything-offline` |
-| Version | `1.0.2` |
+| Version | `1.0.3` |
 | PublisherId | `thirdparty` |
 | Upstream Source | `https://github.com/storyicon/comfyui_segment_anything` (`unknown`) |
 | Python Files Modified | `2` / `32` |
@@ -21,5 +21,5 @@
 
 ## 本轮复核（2026-12-12）
 
-- 移除对已剥离的自动安装模块的启动导入。
-- ZIP 候选版本为 `1.0.2`。此候选包尚缺目标镜像生成的节点清单。完整工作流、GPU 和 OOM 验收等待实测。
+- 移除已剥离的自动安装模块启动导入，并在本地模型缺失时提示缓存和文件。
+- ZIP 候选版本为 `1.0.3`。此候选包尚缺目标镜像生成的节点清单。完整工作流、GPU 和 OOM 验收等待实测。
