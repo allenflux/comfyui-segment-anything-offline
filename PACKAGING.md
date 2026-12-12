@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Package Name | `comfyui-segment-anything-offline` |
-| Version | `1.0.1` |
+| Version | `1.0.2` |
 | PublisherId | `thirdparty` |
 | Upstream Source | `https://github.com/storyicon/comfyui_segment_anything` (`unknown`) |
 | Python Files Modified | `2` / `32` |
@@ -18,3 +18,8 @@
 | Syntax Check (`compile` all `.py`) | **PASS** (`0` compiled, `0` pre-existing upstream non-Py3 skipped) |
 | Public Safety Scan | **PASS** (0 internal paths/domains/tokens) |
 | Live ComfyUI Acceptance | Deferred to batch real-GPU-host verification |
+
+## 本轮复核（2026-12-12）
+
+- 移除对已剥离的自动安装模块的启动导入。
+- ZIP 候选版本为 `1.0.2`。此候选包尚缺目标镜像生成的节点清单。完整工作流、GPU 和 OOM 验收等待实测。
