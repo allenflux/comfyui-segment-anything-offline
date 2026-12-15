@@ -1,48 +1,72 @@
-<h1 align="center"><img width="100%" src="docs-cn/art/header.svg" alt="Segment Anything · 用文字定位图中物体并提取轮廓"></h1>
+# Segment Anything
 
-<p align="center"><a href="#catalog"><img src="docs-cn/art/catalog.svg" alt="节点索引" width="144"></a>　<a href="#install"><img src="docs-cn/art/setup.svg" alt="安装指南" width="144"></a>　<a href="https://github.com/allenflux/comfyui-workflow-checks/blob/main/workflows/091-mask-invert.json"><img src="docs-cn/art/example.svg" alt="示例工作流" width="144"></a></p>
+简体中文 · [English](README.en.md)
 
-用文字指定目标，让 Grounding DINO 定位物体，再由 SAM 提取轮廓。局部重绘前可先检查遮罩是否为空，或反转遮罩来编辑背景。
+## 简介
 
-## 使用示例
+用文字指定目标，让 Grounding DINO 定位物体，再由 SAM 提取轮廓。
 
-![载入图像和检测模型 → 输入目标名称 → 定位并分割主体 → 反转遮罩重绘背景](docs-cn/art/workflow.svg)
+**主要功能**
+
+- 用文字描述定位并分割画面中的目标
+- 通过 `threshold` 调整目标检测灵敏度
+- 反转蒙版或检查蒙版是否为空
+
+<a name="catalog"></a>
+
+[查看全部 5 个节点及接线图](docs-cn/nodes.md)
+
+## 示例
+
+<details>
+<summary>按名称选中主体并重绘背景</summary>
+
+输入目标名称，由检测模型定位物体，再沿轮廓生成遮罩。要替换背景时，先检查遮罩是否覆盖完整主体，再反转选区。
+
+相关节点　[GroundingDinoModelLoader (segment anything)](docs-cn/ports-01.md#node-1) · [SAMModelLoader (segment anything)](docs-cn/ports-01.md#node-5) · [GroundingDinoSAMSegment (segment anything)](docs-cn/ports-01.md#node-2) · [InvertMask (segment anything)](docs-cn/ports-01.md#node-3)
+
+![按名称选中主体并重绘背景](docs-cn/art/workflow.svg)
+
+![GroundingDinoModelLoader (segment anything) 接线图](docs-cn/art/node-001.svg)
+
+</details>
+
+<details>
+<summary>反转灰度遮罩</summary>
+
+将像素值统一为 `0.25` 的遮罩反转，再转为图像预览。
+
+示例节点　[InvertMask (segment anything)](docs-cn/ports-01.md#node-3)
+
+![反转灰度遮罩](docs-cn/art/node-003.svg)
+
+</details>
+
+## ComfyUI 工作流
+
+[反转灰度遮罩 · API JSON](https://github.com/allenflux/comfyui-workflow-checks/blob/main/workflows/091-mask-invert.json)
+
+预览图尺寸应为 `96 × 64` 像素。
 
 <a name="install"></a>
 
-## 安装与定位
+## 安装
 
-接口参考版本 **1.0.6**　·　**5** 个节点　·　部署基线 **Linux x86_64 / Python 3.12 / ComfyUI 0.48.1**
-
-配置好对应的 Registry 后，执行以下命令。`--no-deps` 会跳过依赖安装，运行时使用镜像和包内提供的依赖。
+先安装 [ComfyUI](https://github.com/Comfy-Org/ComfyUI) 和 `comfy-cli`，将 CLI 指向提供此版本的 Registry。
 
 ```bash
 comfy node install comfyui-segment-anything-offline@1.0.6 --mode local --no-deps --exit-on-fail
 ```
 
-重启 ComfyUI 后，在画布上双击并搜索 **GroundingDinoModelLoader (segment anything)**。导入 API 工作流时，用下表中的 `class_type` 核对节点标识。
+`--no-deps` 会跳过依赖安装，运行时使用镜像和包中已有的依赖。重启 ComfyUI 后，双击画布搜索 `GroundingDinoSAMSegment (segment anything)`。
 
-<a name="catalog"></a>
+参考环境为 Linux x86_64、Python 3.12 和 ComfyUI 0.48.1。
 
-## 节点索引
+---
 
-点击节点名查看接线图。实线表示必填输入或输出，虚线表示可选输入。`COMBO` 表示下拉选择。端口较多时，图中每组展示前四项，完整顺序见图下方的表格。
-
-| 节点接线图 | 工作流 class_type | 必填 / 可选 | 输出类型 |
-|:---|:---|---:|:---|
-| [GroundingDinoModelLoader (segment anything)](docs-cn/ports-01.md#node-1) | `GroundingDinoModelLoader (segment anything)` | 1 / 0 | `GROUNDING_DINO_MODEL` |
-| [GroundingDinoSAMSegment (segment anything)](docs-cn/ports-01.md#node-2) | `GroundingDinoSAMSegment (segment anything)` | 5 / 0 | `IMAGE` · `MASK` |
-| [InvertMask (segment anything)](docs-cn/ports-01.md#node-3) | `InvertMask (segment anything)` | 1 / 0 | `MASK` |
-| [IsMaskEmpty](docs-cn/ports-01.md#node-4) | `IsMaskEmpty` | 1 / 0 | `NUMBER` |
-| [SAMModelLoader (segment anything)](docs-cn/ports-01.md#node-5) | `SAMModelLoader (segment anything)` | 1 / 0 | `SAM_MODEL` |
-
-## 参考资料
-
-[打包说明](PACKAGING.md)　 / 　[许可协议](LICENSE)　 / 　[原版说明](#original)
+[打包说明](PACKAGING.md) · [许可协议](LICENSE)
 
 <a name="original"></a>
-
-## 原版说明
 
 <details>
 <summary>展开查看原有文档、来源与版本说明</summary>
