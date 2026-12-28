@@ -2,13 +2,8 @@
 # Modified from mmcv
 # ==========================================================
 import ast
-import os
 import os.path as osp
-import shutil
-import sys
-import tempfile
 from argparse import Action
-from importlib import import_module
 
 from addict import Dict
 from yapf.yapflib.yapf_api import FormatCode
@@ -65,47 +60,46 @@ class SLConfig(object):
     """
 
     @staticmethod
-    def _validate_py_syntax(filename):
-        with open(filename) as f:
-            content = f.read()
-        try:
-            ast.parse(content)
-        except SyntaxError:
-            raise SyntaxError("There are syntax errors in config " f"file {filename}")
-
-    @staticmethod
-    def _file2dict(filename):
-        filename = osp.abspath(osp.expanduser(filename))
+    def _file2dict(filename, *, root=None, parents=()):
+        filename = osp.realpath(osp.expanduser(filename))
+        if root is None:
+            root = osp.dirname(filename)
+        if osp.commonpath([root, filename]) != root:
+            raise ValueError("Base configs must stay inside the config directory")
+        if filename in parents or len(parents) >= 16:
+            raise ValueError("Cyclic or excessively deep base config")
         check_file_exist(filename)
-        if filename.lower().endswith(".py"):
-            with tempfile.TemporaryDirectory() as temp_config_dir:
-                temp_config_file = tempfile.NamedTemporaryFile(dir=temp_config_dir, suffix=".py")
-                temp_config_name = osp.basename(temp_config_file.name)
-                if os.name == 'nt':
-                    temp_config_file.close()
-                shutil.copyfile(filename, osp.join(temp_config_dir, temp_config_name))
-                temp_module_name = osp.splitext(temp_config_name)[0]
-                sys.path.insert(0, temp_config_dir)
-                SLConfig._validate_py_syntax(filename)
-                mod = import_module(temp_module_name)
-                sys.path.pop(0)
-                cfg_dict = {
-                    name: value for name, value in mod.__dict__.items() if not name.startswith("__")
-                }
-                # delete imported module
-                del sys.modules[temp_module_name]
-                # close temp file
-                temp_config_file.close()
-        elif filename.lower().endswith((".yml", ".yaml", ".json")):
-            from .slio import slload
+        with open(filename, encoding="utf-8-sig") as stream:
+            content = stream.read(1024 * 1024 + 1)
+        if len(content) > 1024 * 1024:
+            raise ValueError("Model configuration is too large")
 
-            cfg_dict = slload(filename)
+        if filename.lower().endswith(".py"):
+            cfg_dict = {}
+            for statement in ast.parse(content, filename=filename).body:
+                if (isinstance(statement, ast.Expr)
+                        and isinstance(statement.value, ast.Constant)
+                        and isinstance(statement.value.value, str)):
+                    continue
+                if (not isinstance(statement, ast.Assign)
+                        or len(statement.targets) != 1
+                        or not isinstance(statement.targets[0], ast.Name)):
+                    raise ValueError(f"Expected a literal assignment on line {statement.lineno}")
+                name = statement.targets[0].id
+                value = ast.literal_eval(statement.value)
+                if not name.startswith("__"):
+                    cfg_dict[name] = value
+        elif filename.lower().endswith((".yml", ".yaml")):
+            import yaml
+            cfg_dict = yaml.safe_load(content)
+        elif filename.lower().endswith(".json"):
+            import json
+            cfg_dict = json.loads(content)
         else:
             raise IOError("Only py/yml/yaml/json type are supported now!")
-
-        cfg_text = filename + "\n"
-        with open(filename, "r") as f:
-            cfg_text += f.read()
+        if not isinstance(cfg_dict, dict):
+            raise ValueError("Model configuration must be a mapping")
+        cfg_text = filename + "\n" + content
 
         # parse the base file
         if BASE_KEY in cfg_dict:
@@ -116,7 +110,9 @@ class SLConfig(object):
             cfg_dict_list = list()
             cfg_text_list = list()
             for f in base_filename:
-                _cfg_dict, _cfg_text = SLConfig._file2dict(osp.join(cfg_dir, f))
+                _cfg_dict, _cfg_text = SLConfig._file2dict(
+                    osp.join(cfg_dir, f), root=root, parents=parents + (filename,)
+                )
                 cfg_dict_list.append(_cfg_dict)
                 cfg_text_list.append(_cfg_text)
 
