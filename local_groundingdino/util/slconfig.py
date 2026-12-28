@@ -105,9 +105,10 @@ class SLConfig(object):
             raise ValueError("Model configuration must be a mapping")
         cfg_text = filename + "\n" + content
 
-        # parse the base file
         if BASE_KEY in cfg_dict:
-            cfg_dir = osp.dirname(filename)
+            # Resolve relative bases beside each snapshot link. The recursive
+            # call still checks the real target against root and parents.
+            cfg_dir = osp.dirname(source) or osp.curdir
             base_filename = cfg_dict.pop(BASE_KEY)
             base_filename = base_filename if isinstance(base_filename, list) else [base_filename]
 

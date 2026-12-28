@@ -62,6 +62,42 @@ class ModelConfig(unittest.TestCase):
         self.config.symlink_to(blob)
         self.assertEqual(self.cls.fromfile(self.config).depth, 2)
 
+    def test_linked_configs_resolve_bases_relative_to_each_snapshot_name(self):
+        cache = self.root / "blobs"
+        cache.mkdir()
+        layers = self.root / "layers"
+        layers.mkdir()
+        (cache / "abc").write_text('_base_ = "layers/base.py"\nwidth = 8')
+        (cache / "def").write_text('_base_ = "defaults.json"\ndepth = 2')
+        (cache / "ghi").write_text('{"width": 4, "heads": 3}')
+        self.config.symlink_to(cache / "abc")
+        (layers / "base.py").symlink_to(cache / "def")
+        (layers / "defaults.json").symlink_to(cache / "ghi")
+
+        for collision in (False, True):
+            with self.subTest(collision=collision):
+                if collision:
+                    (cache / "layers").mkdir()
+                    (cache / "layers/base.py").write_text("depth = 99")
+                    (cache / "defaults.json").write_text('{"heads": 99}')
+                values, _ = self.read(self.config)
+                self.assertEqual(values, {"width": 8, "depth": 2, "heads": 3})
+
+    def test_linked_entry_keeps_real_directory_and_cycle_checks(self):
+        cache = self.root / "blobs"
+        cache.mkdir()
+        entry = cache / "abc"
+        entry.write_text('_base_ = "base.py"')
+        self.config.symlink_to(entry)
+        base = self.root / "base.py"
+        base.write_text("depth = 2")
+        with self.assertRaisesRegex(ValueError, "inside the config directory"):
+            self.read(self.config)
+        base.unlink()
+        base.symlink_to(entry)
+        with self.assertRaisesRegex(ValueError, "Cyclic"):
+            self.read(self.config)
+
     def test_base_links_cannot_escape_or_hide_cycles(self):
         sub = self.root / "nested"
         sub.mkdir()
