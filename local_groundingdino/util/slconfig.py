@@ -2,11 +2,12 @@
 # Modified from mmcv
 # ==========================================================
 import ast
+import keyword
 import os.path as osp
 from argparse import Action
+from pprint import pformat
 
 from addict import Dict
-from yapf.yapflib.yapf_api import FormatCode
 
 BASE_KEY = "_base_"
 DELETE_KEY = "_delete_"
@@ -61,7 +62,10 @@ class SLConfig(object):
 
     @staticmethod
     def _file2dict(filename, *, root=None, parents=()):
-        filename = osp.realpath(osp.expanduser(filename))
+        # Snapshot names carry the format, while cache blobs may have no suffix.
+        source = osp.expanduser(filename)
+        suffix = osp.splitext(source)[1].lower()
+        filename = osp.realpath(source)
         if root is None:
             root = osp.dirname(filename)
         if osp.commonpath([root, filename]) != root:
@@ -74,7 +78,7 @@ class SLConfig(object):
         if len(content) > 1024 * 1024:
             raise ValueError("Model configuration is too large")
 
-        if filename.lower().endswith(".py"):
+        if suffix == ".py":
             cfg_dict = {}
             for statement in ast.parse(content, filename=filename).body:
                 if (isinstance(statement, ast.Expr)
@@ -89,10 +93,10 @@ class SLConfig(object):
                 value = ast.literal_eval(statement.value)
                 if not name.startswith("__"):
                     cfg_dict[name] = value
-        elif filename.lower().endswith((".yml", ".yaml")):
+        elif suffix in (".yml", ".yaml"):
             import yaml
             cfg_dict = yaml.safe_load(content)
-        elif filename.lower().endswith(".json"):
+        elif suffix == ".json":
             import json
             cfg_dict = json.loads(content)
         else:
@@ -211,97 +215,16 @@ class SLConfig(object):
 
     @property
     def pretty_text(self):
-
-        indent = 4
-
-        def _indent(s_, num_spaces):
-            s = s_.split("\n")
-            if len(s) == 1:
-                return s_
-            first = s.pop(0)
-            s = [(num_spaces * " ") + line for line in s]
-            s = "\n".join(s)
-            s = first + "\n" + s
-            return s
-
-        def _format_basic_types(k, v, use_mapping=False):
-            if isinstance(v, str):
-                v_str = f"'{v}'"
-            else:
-                v_str = str(v)
-
-            if use_mapping:
-                k_str = f"'{k}'" if isinstance(k, str) else str(k)
-                attr_str = f"{k_str}: {v_str}"
-            else:
-                attr_str = f"{str(k)}={v_str}"
-            attr_str = _indent(attr_str, indent)
-
-            return attr_str
-
-        def _format_list(k, v, use_mapping=False):
-            # check if all items in the list are dict
-            if all(isinstance(_, dict) for _ in v):
-                v_str = "[\n"
-                v_str += "\n".join(
-                    f"dict({_indent(_format_dict(v_), indent)})," for v_ in v
-                ).rstrip(",")
-                if use_mapping:
-                    k_str = f"'{k}'" if isinstance(k, str) else str(k)
-                    attr_str = f"{k_str}: {v_str}"
-                else:
-                    attr_str = f"{str(k)}={v_str}"
-                attr_str = _indent(attr_str, indent) + "]"
-            else:
-                attr_str = _format_basic_types(k, v, use_mapping)
-            return attr_str
-
-        def _contain_invalid_identifier(dict_str):
-            contain_invalid_identifier = False
-            for key_name in dict_str:
-                contain_invalid_identifier |= not str(key_name).isidentifier()
-            return contain_invalid_identifier
-
-        def _format_dict(input_dict, outest_level=False):
-            r = ""
-            s = []
-
-            use_mapping = _contain_invalid_identifier(input_dict)
-            if use_mapping:
-                r += "{"
-            for idx, (k, v) in enumerate(input_dict.items()):
-                is_last = idx >= len(input_dict) - 1
-                end = "" if outest_level or is_last else ","
-                if isinstance(v, dict):
-                    v_str = "\n" + _format_dict(v)
-                    if use_mapping:
-                        k_str = f"'{k}'" if isinstance(k, str) else str(k)
-                        attr_str = f"{k_str}: dict({v_str}"
-                    else:
-                        attr_str = f"{str(k)}=dict({v_str}"
-                    attr_str = _indent(attr_str, indent) + ")" + end
-                elif isinstance(v, list):
-                    attr_str = _format_list(k, v, use_mapping) + end
-                else:
-                    attr_str = _format_basic_types(k, v, use_mapping) + end
-
-                s.append(attr_str)
-            r += "\n".join(s)
-            if use_mapping:
-                r += "}"
-            return r
-
-        cfg_dict = self._cfg_dict.to_dict()
-        text = _format_dict(cfg_dict, outest_level=True)
-        # copied from setup.cfg
-        yapf_style = dict(
-            based_on_style="pep8",
-            blank_line_before_nested_class_or_def=True,
-            split_before_expression_after_opening_paren=True,
-        )
-        text, _ = FormatCode(text, style_config=yapf_style, verify=True)
-
-        return text
+        # Keep the output in the same literal-only grammar as the reader.
+        lines = []
+        for key, value in self._cfg_dict.to_dict().items():
+            if (not isinstance(key, str) or not key.isidentifier()
+                    or keyword.iskeyword(key) or key.startswith("__")):
+                raise ValueError(f"Invalid configuration field name: {key!r}")
+            literal = pformat(value, sort_dicts=False)
+            ast.literal_eval(literal)
+            lines.append(f"{key} = {literal}\n")
+        return "".join(lines)
 
     def __repr__(self):
         return f"Config (path: {self.filename}): {self._cfg_dict.__repr__()}"
@@ -339,12 +262,11 @@ class SLConfig(object):
         return iter(self._cfg_dict)
 
     def dump(self, file=None):
-        # import ipdb; ipdb.set_trace()
+        text = self.pretty_text
         if file is None:
-            return self.pretty_text
-        else:
-            with open(file, "w") as f:
-                f.write(self.pretty_text)
+            return text
+        with open(file, "w", encoding="utf-8") as f:
+            f.write(text)
 
     def merge_from_dict(self, options):
         """Merge list into cfg_dict

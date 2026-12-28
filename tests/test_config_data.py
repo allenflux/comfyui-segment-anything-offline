@@ -1,19 +1,18 @@
 """Exercise the config reader without model imports or downloads."""
+import ast
 import importlib.util
 from pathlib import Path
 import sys
 import tempfile
 import unittest
-from unittest.mock import Mock, patch
 
 
 def reader():
     path = Path(__file__).resolve().parents[1] / "local_groundingdino/util/slconfig.py"
     spec = importlib.util.spec_from_file_location("model_config", path)
     module = importlib.util.module_from_spec(spec)
-    with patch.dict(sys.modules, {"addict": Mock(Dict=dict), "yapf.yapflib.yapf_api": Mock()}):
-        spec.loader.exec_module(module)
-    return module.SLConfig._file2dict
+    spec.loader.exec_module(module)
+    return module.SLConfig
 
 
 class ModelConfig(unittest.TestCase):
@@ -22,7 +21,8 @@ class ModelConfig(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
         self.config = self.root / "model.cfg.py"
-        self.read = reader()
+        self.cls = reader()
+        self.read = self.cls._file2dict
 
     def test_literals_and_base_merge(self):
         (self.root / "base.json").write_text('{"dim": 16, "depth": 2}')
@@ -53,3 +53,39 @@ class ModelConfig(unittest.TestCase):
             self.config.write_text(f"_base_ = {base!r}")
             with self.subTest(base=base), self.assertRaises(ValueError):
                 self.read(self.config)
+
+    def test_cache_link_uses_source_suffix(self):
+        cache = self.root / "blobs"
+        cache.mkdir()
+        blob = cache / "abc123"
+        blob.write_text("depth = 2")
+        self.config.symlink_to(blob)
+        self.assertEqual(self.cls.fromfile(self.config).depth, 2)
+
+    def test_base_links_cannot_escape_or_hide_cycles(self):
+        sub = self.root / "nested"
+        sub.mkdir()
+        entry = sub / "config.py"
+        entry.write_text('_base_ = "base.py"')
+        self.config.write_text("depth = 2")
+        alias = sub / "base.py"
+        for target in (self.config, entry):
+            alias.symlink_to(target)
+            with self.subTest(target=target), self.assertRaises(ValueError):
+                self.cls.fromfile(entry)
+            alias.unlink()
+
+    def round_trip(self, data):
+        cfg = self.cls(data)
+        text = cfg.dump()
+        self.assertFalse(any(isinstance(n, ast.Call) for n in ast.walk(ast.parse(text))))
+        cfg.dump(self.config)
+        self.assertEqual(self.config.read_text(), text)
+        reloaded = self.cls.fromfile(self.config)
+        self.assertEqual(reloaded["model"], data["model"])
+
+    def test_nested_model_round_trip(self):
+        self.round_trip({"model": {"depth": 2, "options": {"layer-name": "a'b", "size": (1, 2)}}})
+
+    def test_list_of_dicts_round_trip(self):
+        self.round_trip({"model": [{"depth": 1, "tags": ["a", "b"]}, {"depth": 2, "bias": None}]})
